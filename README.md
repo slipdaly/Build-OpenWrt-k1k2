@@ -18,6 +18,7 @@ IPv6 客户端及 RA/DHCPv6 服务、UPnP（miniupnpd-nftables）、uhttpd 配�
 保留 Dropbear SSH（RSA/Ed25519 密钥认证）、cron 定时任务、中文定时重启页面，
 以及系统启动项管理、`/etc/rc.local` 和 procd 自定义开机服务。
 仅提供定时重启功能，不预设重启时间；不内置任何个人公钥。
+显式保留 OPKG，关闭上游新默认的 APK/OpenSSL 组合，避免额外引入 OpenSSL。
 IPv6 保留旧设备中的 ip6tables、libip6tc、kmod-ipt-nat6 等兼容包，
 防火墙仍由 firewall4/nftables 管理，不启用旧 firewall 服务。
 不启用额外引入 wget/6in4 的 ipv6helper，也不包含 TurboACC、代理、DDNS、FTP 等插件。
@@ -61,8 +62,8 @@ docker logs -f k1k2-build
 `make defconfig` 后检查设备、无线、IPTV、拨号、IPv6 和管理页面必需选项；
 编译后检查三种固件均已生成。
 失败时保留 build.log、最终配置及可用的包清单，便于区分编译错误和镜像超限。
-配置检查会提示被依赖选中的 OpenSSL，但不会仅因该共享库存在而中止；
-最终仍由镜像生成时的分区大小检查决定是否能产出固件。
+配置检查禁止 OpenSSL 和 APK 被上游默认选项重新选入，发现 OpenSSL 时会输出依赖线索。
+编译后的镜像还需通过分区大小检查。
 
 ## 刷机与配置
 

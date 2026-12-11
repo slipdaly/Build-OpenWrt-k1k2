@@ -30,20 +30,21 @@ required = [
     "BUSYBOX_DEFAULT_CROND", "BUSYBOX_DEFAULT_CRONTAB",
     "PACKAGE_luci-mod-system", "PACKAGE_procd",
     "PACKAGE_luci-app-autoreboot", "PACKAGE_luci-i18n-autoreboot-zh-cn",
+    "PACKAGE_opkg",
 ]
 missing = [name for name in required if f"CONFIG_{name}=y" not in config]
 if missing:
     sys.exit("Required config was dropped by defconfig: " + ", ".join(missing))
 for name in ["luci-app-ssr-plus", "luci-app-turboacc", "mt_wifi", "kmod-mt76x2e",
-             "dnsmasq", "dnsmasq-dhcpv6", "firewall", "miniupnpd-iptables"]:
+             "dnsmasq", "dnsmasq-dhcpv6", "firewall", "miniupnpd-iptables",
+             "apk-openssl", "apk-mbedtls"]:
     if f"CONFIG_PACKAGE_{name}=y" in config:
         sys.exit("Unexpected package selected: " + name)
 
-# OpenSSL is a shared library, not an incompatible alternative like dnsmasq
-# or the old Wi-Fi stack. Kconfig may select it despite our size preference.
-# Keep that dependency and let OpenWrt's image size checks decide if it fits.
+# Print dependency hints before rejecting OpenSSL, so upstream default changes
+# can be diagnosed directly from the Actions log without downloading artifacts.
 if "CONFIG_PACKAGE_libopenssl=y" in config:
-    print("Note: libopenssl selected by resolved configuration; verify final image size.")
+    print("OpenSSL was selected; checking enabled configuration blocks:", flush=True)
     metadata = pathlib.Path(sys.argv[1]).resolve().parent / "tmp/.config-package.in"
     if metadata.is_file():
         import re
@@ -56,5 +57,8 @@ if "CONFIG_PACKAGE_libopenssl=y" in config:
             references = [line.strip() for line in block.splitlines()
                           if re.match(r"\s*select PACKAGE_libopenssl(?:\s|$)", line)]
             for reference in references:
-                print(f"  Enabled config block: {symbol}: {reference}")
+                print(f"  Enabled config block: {symbol}: {reference}", flush=True)
+    sys.exit("Unexpected package selected: libopenssl (excluded for small flash)")
+if "CONFIG_USE_APK=y" in config:
+    sys.exit("Unexpected package manager: APK; this configuration requires OPKG")
 print("Required device, Wi-Fi, IPTV, routing and administration selections are present.")
