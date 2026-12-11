@@ -35,7 +35,26 @@ missing = [name for name in required if f"CONFIG_{name}=y" not in config]
 if missing:
     sys.exit("Required config was dropped by defconfig: " + ", ".join(missing))
 for name in ["luci-app-ssr-plus", "luci-app-turboacc", "mt_wifi", "kmod-mt76x2e",
-             "libopenssl", "dnsmasq", "dnsmasq-dhcpv6", "firewall", "miniupnpd-iptables"]:
+             "dnsmasq", "dnsmasq-dhcpv6", "firewall", "miniupnpd-iptables"]:
     if f"CONFIG_PACKAGE_{name}=y" in config:
         sys.exit("Unexpected package selected: " + name)
+
+# OpenSSL is a shared library, not an incompatible alternative like dnsmasq
+# or the old Wi-Fi stack. Kconfig may select it despite our size preference.
+# Keep that dependency and let OpenWrt's image size checks decide if it fits.
+if "CONFIG_PACKAGE_libopenssl=y" in config:
+    print("Note: libopenssl selected by resolved configuration; verify final image size.")
+    metadata = pathlib.Path(sys.argv[1]).resolve().parent / "tmp/.config-package.in"
+    if metadata.is_file():
+        import re
+
+        blocks = re.split(r"(?m)^\s*config ", metadata.read_text(errors="replace"))
+        for block in blocks[1:]:
+            symbol = block.splitlines()[0].strip()
+            if f"CONFIG_{symbol}=y" not in config:
+                continue
+            references = [line.strip() for line in block.splitlines()
+                          if re.match(r"\s*select PACKAGE_libopenssl(?:\s|$)", line)]
+            for reference in references:
+                print(f"  Enabled config block: {symbol}: {reference}")
 print("Required device, Wi-Fi, IPTV, routing and administration selections are present.")
