@@ -22,5 +22,6 @@ if ! build "$JOBS"; then
     build 1
   fi
 fi
+cp rtp2httpd.buildinfo bin/targets/ramips/mt7620/rtp2httpd.buildinfo
 python3 "$SCRIPT_DIR/assemble-firmware.py" bin/targets/ramips/mt7620 artifactphicomm --config .config
 ./scripts/diffconfig.sh > resolved.config

@@ -2,6 +2,7 @@
 import hashlib
 import gzip
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -9,7 +10,9 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import tarfile
 import unittest
+from unittest import mock
 import zlib
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -105,6 +108,8 @@ class BuildFallback(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
+            (root / "bin/targets/ramips/mt7620").mkdir(parents=True)
+            (root / "rtp2httpd.buildinfo").write_text('{"version": "test"}\n')
             shutil.copy2(REPO / "scripts/build-firmware.sh", root / "scripts/build-firmware.sh")
             (root / ".config").write_text("CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_phicomm_k2-v22.5=y\n")
             for name in ("check-config.py", "assemble-firmware.py"):
@@ -174,6 +179,55 @@ class PackageSources(unittest.TestCase):
             failed = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(failed.returncode, 0)
             self.assertIn("signature", failed.stderr)
+
+
+class LatestRelease(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("upstream", REPO / "scripts/prepare-rtp2httpd.py")
+        self.upstream = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.upstream)
+
+    @staticmethod
+    def archive(version):
+        output = io.BytesIO()
+        files = {
+            "rtp2httpd/Makefile.versioned": "RELEASE_VERSION:=0.0.0\nPKG_HASH:=old\nPKG_SOURCE_URL:=https://example.invalid/old?\nCMAKE_OPTIONS += -DENABLE_AGGRESSIVE_OPT=ON\n",
+            "luci-app-rtp2httpd/Makefile.versioned": "RELEASE_VERSION:=0.0.0\n",
+            "rtp2httpd/files/rtp2httpd.init": "#!/bin/sh\n",
+            "rtp2httpd/files/rtp2httpd.conf": "# option workers '1'\n# option maxclients '5'\n# option buffer_pool_max_size '16384'\n",
+            "luci-app-rtp2httpd/htdocs/luci-static/resources/view/rtp2httpd.js": "fixture\n",
+        }
+        with tarfile.open(fileobj=output, mode="w:gz") as archive:
+            for name, content in files.items():
+                data = content.encode()
+                member = tarfile.TarInfo(f"rtp2httpd-{version}/openwrt-support/{name}")
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
+        return output.getvalue()
+
+    def test_follows_new_release_and_records_exact_archive(self):
+        settings = {"repository": "stackia/rtp2httpd", "release": "latest"}
+        with tempfile.TemporaryDirectory() as directory:
+            for version in ("1.2.3", "1.2.4"):
+                archive = self.archive(version)
+                release = {"id": 1, "tag_name": "v" + version, "draft": False, "prerelease": False}
+                with mock.patch.object(self.upstream.urllib.request, "urlopen", side_effect=[
+                        io.BytesIO(json.dumps(release).encode()), io.BytesIO(archive)]) as network:
+                    provenance = self.upstream.prepare(directory, settings)
+                self.assertTrue(network.call_args_list[0].args[0].full_url.endswith("/releases/latest"))
+                self.assertTrue(network.call_args_list[1].args[0].endswith("/v" + version))
+                self.assertEqual(provenance["version"], version)
+                self.assertEqual(provenance["sha256"], hashlib.sha256(archive).hexdigest())
+                makefile = (pathlib.Path(directory) / "package/rtp2httpd/Makefile").read_text()
+                self.assertIn("RELEASE_VERSION:=" + version, makefile)
+                self.assertIn("PKG_HASH:=" + provenance["sha256"], makefile)
+                self.assertEqual(json.loads((pathlib.Path(directory) / "rtp2httpd.buildinfo").read_text()), provenance)
+
+    def test_rejects_prerelease(self):
+        release = {"tag_name": "v1.2.4-rc1", "draft": False, "prerelease": True}
+        with mock.patch.object(self.upstream.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(release).encode())):
+            with self.assertRaisesRegex(ValueError, "stable release"):
+                self.upstream.resolve_release({"repository": "stackia/rtp2httpd", "release": "latest"})
 
 
 if __name__ == "__main__":

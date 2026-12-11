@@ -7,10 +7,7 @@
 
 name: Build_OP_Phicomm_K1K2
 
-on: 
-  schedule:
-    - cron: 30 16 * * 4
-  
+on:
   workflow_dispatch:
       # Inputs the workflow accepts.
       inputs:
@@ -118,6 +115,7 @@ jobs:
           openwrt/build.log
           openwrt/.config
           openwrt/resolved.config
+          openwrt/rtp2httpd.buildinfo
           openwrt/config.all-devices
           openwrt/artifactphicomm/build-report.json
           openwrt/logs

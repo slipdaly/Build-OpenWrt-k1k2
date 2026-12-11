@@ -9,10 +9,13 @@
 | K2 新分区布局（原厂固件 v22.5 及以后） | phicomm_k2-v22.5 | 7552 KiB |
 
 保留双频 Wi-Fi、中文 LuCI 管理、IGMP proxy、防火墙和
-[原作者 rtp2httpd](https://github.com/stackia/rtp2httpd) 3.17.2 及其 LuCI 页面。
-仓库只保存 `config/rtp2httpd.json` 中的版本和 SHA256 及适配脚本，不保存源码、
-OpenWrt 打包文件、LuCI 页面副本或预编译 IPK。构建时下载并校验原作者正式版源码，
-从其中取得打包文件和页面，然后交叉编译程序。下载归档同时复用到 OpenWrt 的 dl 缓存。
+[原作者 rtp2httpd](https://github.com/stackia/rtp2httpd) 最新正式版及其 LuCI 页面。
+仓库只保存 `config/rtp2httpd.json` 中的上游仓库、latest 发布通道及适配脚本，不保存源码、
+OpenWrt 打包文件、LuCI 页面副本或预编译 IPK。每次构建通过原作者 GitHub Release API
+解析最新正式版（不跟进预发布版），下载该 tag 的源码，从中取得打包文件和页面后交叉编译。
+本次实际下载的 SHA256 会写入包 Makefile，供后续源码下载校验；版本、tag、发布 ID、
+来源 URL 和 SHA256 记录于 `rtp2httpd.buildinfo`，随诊断产物和固件一并发布。
+该哈希用于锁定本次下载内容，不是额外的上游签名验证。下载归档复用到 OpenWrt 的 dl 缓存。
 程序保持原版功能，采用体积优先的编译选项；默认 1 worker、最多 5 客户端，
 缓冲池上限 4096 个缓冲（单池约 6 MiB），仍需在页面中配置上游接口并启用服务。
 
@@ -66,7 +69,8 @@ docker logs -f k1k2-build
 
 ## GitHub Actions
 
-手动运行 `Build_OP_Phicomm_K1K2` 工作流，使用相同的合并配置。
+只保留手动运行 `Build_OP_Phicomm_K1K2` 工作流，不再按周期或 push 自动构建。
+每次手动云端构建拉取 LEDE 和 feeds 的上游代码，并解析 rtp2httpd 最新正式版，使用同一份合并配置。
 `make defconfig` 后检查设备、无线、IPTV、拨号、IPv6 和管理页面必需选项；
 编译后逐机型验证 SHA256、uImage CRC、fwtool 机型和版本元数据、分区大小，
 只发布通过检查的镜像。缺失、超限或损坏的机型记录在 `build-report.json`，
