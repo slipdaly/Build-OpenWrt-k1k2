@@ -1,40 +1,34 @@
 #!/bin/bash
-#=================================================
-# Description: DIY script
-# Lisence: MIT
-# Author: eSirPlayground
-# Youtube Channel: https://goo.gl/fvkdwm 
-#=================================================
-#1. Modify default IP
-#sed -i 's/192.168.1.1/192.168.5.1/g' openwrt/package/base-files/files/bin/config_generate
+set -euo pipefail
 
-set -e
+OPENWRT_DIR="${OPENWRT_DIR:-openwrt}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-RTP2HTTPD_REPO_URL="https://github.com/slipdaly/rtp2httpd.git"
-RTP2HTTPD_REPO_BRANCH="stable_lite"
-RTP2HTTPD_TMP_DIR="openwrt/package/_rtp2httpd_src"
-RTP2HTTPD_PKG_DIR="openwrt/package/rtp2httpd-minimal"
-LUCI_RTP2HTTPD_PKG_DIR="openwrt/package/luci-app-rtp2httpd-minimal"
-
-rm -rf "${RTP2HTTPD_TMP_DIR}" "${RTP2HTTPD_PKG_DIR}" "${LUCI_RTP2HTTPD_PKG_DIR}"
-git clone --depth 1 "${RTP2HTTPD_REPO_URL}" -b "${RTP2HTTPD_REPO_BRANCH}" "${RTP2HTTPD_TMP_DIR}"
-
-cp -a "${RTP2HTTPD_TMP_DIR}/openwrt-support/rtp2httpd-minimal" "${RTP2HTTPD_PKG_DIR}"
-cp -a "${RTP2HTTPD_TMP_DIR}/openwrt-support/luci-app-rtp2httpd-minimal" "${LUCI_RTP2HTTPD_PKG_DIR}"
-rm -rf "${RTP2HTTPD_TMP_DIR}/.git"
-
-RTP2HTTPD_SOURCE_REF='\$(TOPDIR)/package/_rtp2httpd_src'
-
-if ! grep -q '^RTP2HTTPD_SOURCE_DIR:=' "${RTP2HTTPD_PKG_DIR}/Makefile"; then
-  sed -i "/^PKG_NAME:=rtp2httpd-minimal$/a RTP2HTTPD_SOURCE_DIR:=${RTP2HTTPD_SOURCE_REF}" "${RTP2HTTPD_PKG_DIR}/Makefile"
-else
-  sed -i "s#^RTP2HTTPD_SOURCE_DIR:=.*#RTP2HTTPD_SOURCE_DIR:=${RTP2HTTPD_SOURCE_REF}#" "${RTP2HTTPD_PKG_DIR}/Makefile"
+# Select only the basic system plus our explicit packages. Do not inherit
+# LEDE's growing collection of applications intended for primary routers.
+TARGET_FILE="${OPENWRT_DIR}/target/linux/ramips/mt7620/target.mk"
+if ! grep -q '^FEATURES+=low_mem small_flash$' "$TARGET_FILE"; then
+  printf '\nFEATURES+=low_mem small_flash\n' >> "$TARGET_FILE"
 fi
-sed -i 's#$(CURDIR)/\.\./\.\.#$(RTP2HTTPD_SOURCE_DIR)#g' "${RTP2HTTPD_PKG_DIR}/Makefile"
-
-if ! grep -q '^RTP2HTTPD_SOURCE_DIR:=' "${LUCI_RTP2HTTPD_PKG_DIR}/Makefile"; then
-  sed -i "/^LUCI_NAME:=luci-app-rtp2httpd-minimal$/a RTP2HTTPD_SOURCE_DIR:=${RTP2HTTPD_SOURCE_REF}" "${LUCI_RTP2HTTPD_PKG_DIR}/Makefile"
-else
-  sed -i "s#^RTP2HTTPD_SOURCE_DIR:=.*#RTP2HTTPD_SOURCE_DIR:=${RTP2HTTPD_SOURCE_REF}#" "${LUCI_RTP2HTTPD_PKG_DIR}/Makefile"
+if ! grep -q '^DEVICE_TYPE:=basic$' "$TARGET_FILE"; then
+  printf '\nDEVICE_TYPE:=basic\n' >> "$TARGET_FILE"
 fi
-sed -i 's#$(CURDIR)/\.\./\.\.#$(RTP2HTTPD_SOURCE_DIR)#g' "${LUCI_RTP2HTTPD_PKG_DIR}/Makefile"
+# scan.mk watches the target Makefile, not included subtarget target.mk files.
+# Refresh its timestamp so an existing checkout also regenerates metadata.
+if [ "$TARGET_FILE" -nt "${OPENWRT_DIR}/target/linux/ramips/Makefile" ]; then
+  touch "${OPENWRT_DIR}/target/linux/ramips/Makefile"
+fi
+
+# Original author's versioned OpenWrt packages, with pinned source hashes.
+for package in rtp2httpd luci-app-rtp2httpd; do
+  # feeds install -a may already have installed another version. Remove only
+  # its generated symlink, so the explicit local package is authoritative.
+  for link in "${OPENWRT_DIR}"/package/feeds/*/"${package}"; do
+    if [ -L "$link" ]; then
+      unlink "$link"
+    fi
+  done
+  destination="${OPENWRT_DIR}/package/${package}"
+  mkdir -p "$destination"
+  cp -a "${SCRIPT_DIR}/packages/${package}/." "$destination/"
+done

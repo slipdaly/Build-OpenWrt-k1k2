@@ -30,15 +30,15 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     if: github.event.repository.owner.id == github.event.sender.id || ! github.event.sender.id
+    permissions:
+      contents: write
+      actions: write
+    env:
+      TZ: Asia/Shanghai
 
     steps:
-    - name: set time zone
-      uses: szenius/set-timezone@v1.1
-      with:
-       timezoneLinux: "Asia/Shanghai"
-    
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Space cleanup
       env:
@@ -46,7 +46,12 @@ jobs:
       run: |
         sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc
         sudo -E apt-get -qq update
-        sudo -E apt-get -qq install $(curl -fsSL git.io/depends-ubuntu-latest)
+        sudo -E apt-get -qq install --no-install-recommends \
+          build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+          gettext git libncurses-dev libssl-dev python3 python3-setuptools \
+          python3-pyelftools rsync swig unzip zlib1g-dev file wget curl \
+          ca-certificates time xsltproc subversion patch pkg-config \
+          libelf-dev device-tree-compiler zip
         sudo -E apt-get -qq autoremove --purge
         sudo -E apt-get -qq clean
         
@@ -71,14 +76,17 @@ jobs:
     - name: Update & Install feeds
       working-directory: ./openwrt
       run: |
+        OPENWRT_DIR=. bash ../customize.sh
+        bash ../scripts/prepare-feeds.sh .
         ./scripts/feeds update -a && ./scripts/feeds install -a
     - name: Configuration Customization - Build_Phicomm_K1K2
       env:
         CONFIG_FILE: 'phicomm_k1k2.config'
       run: |
-        [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
-        chmod +x ./customize.sh && ./customize.sh
+        cp "$CONFIG_FILE" openwrt/.config
         cd openwrt && make defconfig
+        python3 ../scripts/check-config.py .config
+        ./scripts/diffconfig.sh > resolved.config
         
     - name: Download package
       working-directory: ./openwrt
@@ -89,35 +97,41 @@ jobs:
     - name: Build firmware
       working-directory: ./openwrt
       run: |
-        echo -e "$(nproc) thread build."
-        make -j$(nproc) V=s
+        echo "Build with two jobs; retry with one job on failure."
+        set -o pipefail
+        make -j2 V=s 2>&1 | tee build.log || make -j1 V=s 2>&1 | tee -a build.log
+        python3 ../scripts/check-images.py bin/targets/ramips/mt7620 artifactphicomm
         echo "FILE_DATE=$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
     - name : Upload OpenWrt firmware directory
-      uses: actions/upload-artifact@master
+      uses: actions/upload-artifact@v4
       with:
         name: OpenWrt_firmware_${{ env.FILE_DATE }}
         path: openwrt/bin
-    - name: Assemble artifact
-      run: |
-        cd openwrt
-        rm -rf ./artifactphicomm/
-        mkdir -p ./artifactphicomm/
-        find ./bin/targets/ -name "*psg1208*sysupgrade*bin*" | xargs -i zip -j ./artifactphicomm/phicomm_k1_${{ env.FILE_DATE }}.zip {}
-        find ./bin/targets/ -name "*psg1218a*sysupgrade*bin*" | xargs -i zip -j ./artifactphicomm/phicomm_k2_${{ env.FILE_DATE }}.zip {}
-        
+    - name: Upload build diagnostics
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: K1K2_build_diagnostics
+        include-hidden-files: true
+        path: |
+          openwrt/build.log
+          openwrt/.config
+          openwrt/resolved.config
+          openwrt/logs
+          openwrt/bin/targets/ramips/mt7620/*.manifest
+
     - name: Generate release tag
       id: tag
       run: |
-        echo "::set-output name=release_tag::$(date +"%Y.%m.%d-%H%M")"
-        echo "::set-output name=status::success"
+        echo "release_tag=$(date +'%Y.%m.%d-%H%M')" >> "$GITHUB_OUTPUT"
         
     - name: Upload firmware to release
-      uses: softprops/action-gh-release@v1
-      if: steps.tag.outputs.status == 'success' && !cancelled()
+      uses: softprops/action-gh-release@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
+        fail_on_unmatched_files: true
         files: openwrt/artifactphicomm/*
         
     - name: Delete workflow runs
