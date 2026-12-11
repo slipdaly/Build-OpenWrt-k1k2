@@ -1,0 +1,13 @@
+#!/bin/sh
+# Public OpenWrt feeds do not match this LEDE kernel/library ABI. Package
+# repositories from this exact build are distributed with the release instead.
+if [ -d /etc/opkg ]; then
+    cat > /etc/opkg/distfeeds.conf <<'EOF'
+# Disabled: public distribution feeds do not match this firmware's kernel ABI.
+# Put this exact release's package repository in /etc/opkg/customfeeds.conf.
+EOF
+fi
+if [ -f /etc/opkg.conf ] && ! grep -q '^option check_signature' /etc/opkg.conf; then
+    echo 'option check_signature' >> /etc/opkg.conf
+fi
+exit 0

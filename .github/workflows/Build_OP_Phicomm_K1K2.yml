@@ -76,13 +76,14 @@ jobs:
     - name: Update & Install feeds
       working-directory: ./openwrt
       run: |
-        OPENWRT_DIR=. bash ../customize.sh
         bash ../scripts/prepare-feeds.sh .
         ./scripts/feeds update -a && ./scripts/feeds install -a
     - name: Configuration Customization - Build_Phicomm_K1K2
       env:
         CONFIG_FILE: 'phicomm_k1k2.config'
       run: |
+        # Apply after feeds install so generated upstream packages take precedence.
+        OPENWRT_DIR=openwrt bash ./customize.sh
         cp "$CONFIG_FILE" openwrt/.config
         cd openwrt && make defconfig
         python3 ../scripts/check-config.py .config
@@ -97,16 +98,16 @@ jobs:
     - name: Build firmware
       working-directory: ./openwrt
       run: |
-        echo "Build with two jobs; retry with one job on failure."
-        set -o pipefail
-        make -j2 V=s 2>&1 | tee build.log || make -j1 V=s 2>&1 | tee -a build.log
-        python3 ../scripts/check-images.py bin/targets/ramips/mt7620 artifactphicomm
+        BUILD_JOBS=2 bash ../scripts/build-firmware.sh
+        FWTOOL="$PWD/staging_dir/host/bin/fwtool" USIGN="$PWD/staging_dir/host/bin/usign" \
+          python3 -m unittest discover -s ../tests -v
+        python3 ../scripts/package-ipk-repository.py bin artifactphicomm/ipk-repository.zip
         echo "FILE_DATE=$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
     - name : Upload OpenWrt firmware directory
       uses: actions/upload-artifact@v4
       with:
         name: OpenWrt_firmware_${{ env.FILE_DATE }}
-        path: openwrt/bin
+        path: openwrt/artifactphicomm
     - name: Upload build diagnostics
       if: always()
       uses: actions/upload-artifact@v4
@@ -117,6 +118,8 @@ jobs:
           openwrt/build.log
           openwrt/.config
           openwrt/resolved.config
+          openwrt/config.all-devices
+          openwrt/artifactphicomm/build-report.json
           openwrt/logs
           openwrt/bin/targets/ramips/mt7620/*.manifest
 

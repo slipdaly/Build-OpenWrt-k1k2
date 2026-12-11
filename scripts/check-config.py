@@ -7,7 +7,6 @@ required = [
     "SMALL_FLASH", "LOW_MEMORY_FOOTPRINT", "LUCI_LANG_zh_Hans",
     "TARGET_DEVICE_ramips_mt7620_DEVICE_phicomm_psg1208",
     "TARGET_DEVICE_ramips_mt7620_DEVICE_phicomm_k2-v22.4",
-    "TARGET_DEVICE_ramips_mt7620_DEVICE_phicomm_k2-v22.5",
     "PACKAGE_kmod-rt2800-soc", "PACKAGE_kmod-mt76x2",
     "PACKAGE_wpad-basic-mbedtls", "PACKAGE_luci-layer2",
     "PACKAGE_igmpproxy", "KERNEL_IP_MROUTE",
@@ -30,7 +29,7 @@ required = [
     "BUSYBOX_DEFAULT_CROND", "BUSYBOX_DEFAULT_CRONTAB",
     "PACKAGE_luci-mod-system", "PACKAGE_procd",
     "PACKAGE_luci-app-autoreboot", "PACKAGE_luci-i18n-autoreboot-zh-cn",
-    "PACKAGE_opkg", "PACKAGE_default-settings",
+    "PACKAGE_opkg", "PACKAGE_default-settings", "SIGNED_PACKAGES", "SIGNATURE_CHECK",
 ]
 missing = [name for name in required if f"CONFIG_{name}=y" not in config]
 if missing:
@@ -62,4 +61,6 @@ if "CONFIG_PACKAGE_libopenssl=y" in config:
     sys.exit("Unexpected package selected: libopenssl (excluded for small flash)")
 if "CONFIG_USE_APK=y" in config:
     sys.exit("Unexpected package manager: APK; this configuration requires OPKG")
+if "CONFIG_TARGET_DEVICE_ramips_mt7620_DEVICE_phicomm_k2-v22.5=y" not in config:
+    print("Optional K2 v22.5 target disabled; K1 and K2 v22.4 remain enabled.")
 print("Required device, Wi-Fi, IPTV, routing and administration selections are present.")

@@ -1,2 +1,4 @@
 /.build/
 /openwrt/
+__pycache__/
+*.py[cod]

@@ -33,18 +33,18 @@ updated = "".join(line for line in updated.splitlines(keepends=True)
                   if "/usr/lib/lua/luci/i18n" not in line)
 if updated != original:
     path.write_text(updated)
+
+# Keep package index verification for the same-build repositories. The final
+# defaults hook disables mismatched public feeds after upstream initialization.
+initializer = path.parent / "files/zzz-default-settings"
+original = initializer.read_text()
+updated = "".join(line for line in original.splitlines(keepends=True)
+                  if "/check_signature/d" not in line)
+if updated != original:
+    initializer.write_text(updated)
 PY
 
-# Original author's versioned OpenWrt packages, with pinned source hashes.
-for package in rtp2httpd luci-app-rtp2httpd; do
-  # feeds install -a may already have installed another version. Remove only
-  # its generated symlink, so the explicit local package is authoritative.
-  for link in "${OPENWRT_DIR}"/package/feeds/*/"${package}"; do
-    if [ -L "$link" ]; then
-      unlink "$link"
-    fi
-  done
-  destination="${OPENWRT_DIR}/package/${package}"
-  mkdir -p "$destination"
-  cp -a "${SCRIPT_DIR}/packages/${package}/." "$destination/"
-done
+mkdir -p "${OPENWRT_DIR}/files"
+cp -a "${SCRIPT_DIR}/files/." "${OPENWRT_DIR}/files/"
+chmod +x "${OPENWRT_DIR}/files/etc/uci-defaults/zz-k1k2-package-sources"
+python3 "${SCRIPT_DIR}/scripts/prepare-rtp2httpd.py" "$OPENWRT_DIR"
