@@ -19,12 +19,16 @@ IPv6 客户端及 RA/DHCPv6 服务、UPnP（miniupnpd-nftables）、uhttpd 配�
 以及系统启动项管理、`/etc/rc.local` 和 procd 自定义开机服务。
 仅提供定时重启功能，不预设重启时间；不内置任何个人公钥。
 显式保留 OPKG，关闭上游新默认的 APK/OpenSSL 组合，避免额外引入 OpenSSL。
+启用上游 `default-settings` 初始化脚本，仅去除它的 Lua 兼容依赖及旧 Lua 翻译文件，
+继续使用新版 LuCI 中文包。它会设置上海时区和上游 NTP 列表、LEDE 版本标识，
+为空密码 root 写入上游预置密码、更换 OPKG 镜像源并关闭 OPKG 签名校验，
+以及应用上游的 dnsmasq 日志、概览组件等默认调整。UPnP 服务和管理页仍保留。
 IPv6 保留旧设备中的 ip6tables、libip6tc、kmod-ipt-nat6 等兼容包，
 防火墙仍由 firewall4/nftables 管理，不启用旧 firewall 服务。
 不启用额外引入 wget/6in4 的 ipv6helper，也不包含 TurboACC、代理、DDNS、FTP 等插件。
 
-上述补回路由功能的配置尚未重新编译，实际镜像体积以之后的云端构建为准。
-本机 `.build/firmware/` 中已有镜像对应此前精简版，不包含本轮补回的软件包。
+路由功能已由 202612111250 云端产物验证。本轮 `default-settings` 调整尚未编译，
+当前已有固件不包含这次调整，体积与运行效果以之后的云端构建和实机验证为准。
 
 `customize.sh` 将 mt7620 的设备类型设为 basic，再按合并配置显式选择软件包，
 避免继承主路由默认的整套插件，仅显式加入本项目需要的软件包。
@@ -71,7 +75,7 @@ K2 按实际闪存分区布局选择固件，名称中的 v22.4/v22.5 指原厂�
 不是硬件版本。原厂升级至 v22.5 后新增 permanent_config 分区，固件起点由
 0x50000 移到 0xa0000。旧 phicomm_psg1218a 目标对应 k2-v22.4。
 已刷第三方固件或 Breed 时，以当前分区布局和引导配置为准。
-本仓库不修改上游默认管理地址或密码。
+本仓库不修改上游默认管理地址，默认密码行为沿用上述 Lean 初始化脚本。
 
 IGMP proxy 的 upstream/downstream 接口、IPTV VLAN 和 rtp2httpd 的上游接口
 需要根据实际网络配置；固件不预设运营商或 VLAN，也不自动改成桥接拓扑。

@@ -30,14 +30,15 @@ required = [
     "BUSYBOX_DEFAULT_CROND", "BUSYBOX_DEFAULT_CRONTAB",
     "PACKAGE_luci-mod-system", "PACKAGE_procd",
     "PACKAGE_luci-app-autoreboot", "PACKAGE_luci-i18n-autoreboot-zh-cn",
-    "PACKAGE_opkg",
+    "PACKAGE_opkg", "PACKAGE_default-settings",
 ]
 missing = [name for name in required if f"CONFIG_{name}=y" not in config]
 if missing:
     sys.exit("Required config was dropped by defconfig: " + ", ".join(missing))
 for name in ["luci-app-ssr-plus", "luci-app-turboacc", "mt_wifi", "kmod-mt76x2e",
              "dnsmasq", "dnsmasq-dhcpv6", "firewall", "miniupnpd-iptables",
-             "apk-openssl", "apk-mbedtls"]:
+             "apk-openssl", "apk-mbedtls", "luci-compat", "luci-lua-runtime",
+             "lua", "liblua", "luci-lib-nixio"]:
     if f"CONFIG_PACKAGE_{name}=y" in config:
         sys.exit("Unexpected package selected: " + name)
 

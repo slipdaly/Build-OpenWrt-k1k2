@@ -19,6 +19,22 @@ if [ "$TARGET_FILE" -nt "${OPENWRT_DIR}/target/linux/ramips/Makefile" ]; then
   touch "${OPENWRT_DIR}/target/linux/ramips/Makefile"
 fi
 
+# Keep upstream LEDE initialization, without pulling in its legacy Lua UI.
+# The current LuCI pages already have their own zh_Hans translations.
+python3 - "${OPENWRT_DIR}/package/lean/default-settings/Makefile" <<'PY'
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+original = path.read_text()
+updated = original.replace("+luci-compat", "")
+updated = updated.replace("+@LUCI_LANG_zh-cn", "").replace("+@LUCI_LANG_en", "")
+updated = "".join(line for line in updated.splitlines(keepends=True)
+                  if "/usr/lib/lua/luci/i18n" not in line)
+if updated != original:
+    path.write_text(updated)
+PY
+
 # Original author's versioned OpenWrt packages, with pinned source hashes.
 for package in rtp2httpd luci-app-rtp2httpd; do
   # feeds install -a may already have installed another version. Remove only
