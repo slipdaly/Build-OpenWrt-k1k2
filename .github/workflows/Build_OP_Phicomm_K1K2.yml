@@ -35,7 +35,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Space cleanup
       env:
@@ -101,13 +101,13 @@ jobs:
         python3 ../scripts/package-ipk-repository.py bin artifactphicomm/ipk-repository.zip
         echo "FILE_DATE=$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
     - name : Upload OpenWrt firmware directory
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: OpenWrt_firmware_${{ env.FILE_DATE }}
         path: openwrt/artifactphicomm
     - name: Upload build diagnostics
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: K1K2_build_diagnostics
         include-hidden-files: true
@@ -127,7 +127,7 @@ jobs:
         echo "release_tag=$(date +'%Y.%m.%d-%H%M')" >> "$GITHUB_OUTPUT"
         
     - name: Upload firmware to release
-      uses: softprops/action-gh-release@v2
+      uses: softprops/action-gh-release@v3
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
@@ -135,16 +135,8 @@ jobs:
         fail_on_unmatched_files: true
         files: openwrt/artifactphicomm/*
         
-    - name: Delete workflow runs
-      uses: GitRML/delete-workflow-runs@main
+    - name: Remove old workflow runs and releases
+      uses: actions/github-script@v8
       with:
-        retain_days: 10
-        keep_minimum_runs: 3
-        
-    - name: Remove old Releases
-      uses: dev-drprasad/delete-older-releases@v0.2.0
-      with:
-        keep_latest: 3
-        delete_tags: true
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   
+        script: |
+          await require('./.github/scripts/cleanup.js')({ github, context, core });
